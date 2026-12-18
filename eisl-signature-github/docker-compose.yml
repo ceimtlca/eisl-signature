@@ -1,0 +1,54 @@
+name: eisl-signature-demo
+
+services:
+  eisl-signature-web:
+    image: eisl-signature-demo:local
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NGINX_BASE_IMAGE: ${EISL_NGINX_BASE_IMAGE:-nginxinc/nginx-unprivileged:stable-alpine}
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    cpus: 0.50
+    pids_limit: 64
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m,mode=1777
+    expose:
+      - "8080"
+    networks:
+      - proxy
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: eisl-signature-demo_proxy
+      traefik.http.routers.eisl-signature-demo.rule: Host(`${EISL_DOMAIN:-signature-test.apps-ceimtl.cloud}`)
+      traefik.http.routers.eisl-signature-demo.entrypoints: ${TRAEFIK_HTTPS_ENTRYPOINT:-websecure}
+      traefik.http.routers.eisl-signature-demo.tls: "true"
+      # Le wildcard deja servi par Traefik couvre ce sous-domaine.
+      # Aucun certresolver ni changement du magasin TLS global.
+      traefik.http.routers.eisl-signature-demo.service: eisl-signature-demo
+      traefik.http.services.eisl-signature-demo.loadbalancer.server.port: "8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+networks:
+  # Traefik utilise le reseau host sur cette VM et joint les IP du bridge.
+  # Ce reseau appartient uniquement au projet EISL ; aucun membre CEI ajoute.
+  proxy:
+    name: eisl-signature-demo_proxy
+    driver: bridge
