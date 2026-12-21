@@ -36,6 +36,8 @@ services:
       traefik.enable: "${EISL_TRAEFIK_ENABLED:-true}"
       traefik.docker.network: eisl-signature-demo_proxy
       traefik.http.routers.eisl-signature-demo.rule: Host(`${EISL_DOMAIN:-signature-test.apps-ceimtl.cloud}`)
+      # Priorite limitee a cet hote : eviter les routes API generiques des autres apps.
+      traefik.http.routers.eisl-signature-demo.priority: "10000"
       traefik.http.routers.eisl-signature-demo.entrypoints: ${TRAEFIK_HTTPS_ENTRYPOINT:-websecure}
       traefik.http.routers.eisl-signature-demo.tls: "true"
       traefik.http.routers.eisl-signature-demo.service: eisl-signature-demo
