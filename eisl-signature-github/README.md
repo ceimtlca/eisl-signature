@@ -1,38 +1,56 @@
-# EISL Signature — prototype
+# EISL Signature
 
-Prototype de préparation de dossiers PDF : champs, un à trois signataires, modèles, brouillons et suivi simulé. Les données restent dans le navigateur. Les courriels, signatures PDF finales, comptes Microsoft 365 et archivage SharePoint restent à développer. Utiliser uniquement des PDF fictifs.
+Une seule application a l'adresse **https://signature-test.apps-ceimtl.cloud/**. Pour publier une nouvelle version, mettre a jour les fichiers sur GitHub puis reconstruire/recreer le service Docker existant.
 
-L'accès web est public, sans compte ni mot de passe, conformément au choix actuel pour les essais. L'adresse prévue est `https://signature-test.apps-ceimtl.cloud/`.
+Le nom technique historique du projet Docker reste `eisl-signature-demo` et le service reste `eisl-signature-web`. C'est volontaire : Compose remplace le conteneur deja en place au lieu de creer une deuxieme application. L'image se nomme `eisl-signature:local`. Le reseau et les identifiants de routage EISL existants sont conserves ; CEI et Traefik ne sont pas redeployes.
 
-## Déploiement GitHub vers Hostinger
+## Mettre a jour depuis GitHub
 
-Le dépôt contient le `Dockerfile` et `docker-compose.yml` à sa racine. Le Dockerfile copie uniquement le prototype et la configuration Nginx dans une image dédiée. Aucun fichier client, secret ou document Word n'est nécessaire au déploiement.
+Le dossier a publier est **eisl-signature-github**, avec ce Dockerfile et ce docker-compose.yml a sa racine. Il remplace le contenu du dossier du meme nom deja present dans le depot `ceimtlca/eisl-signature`. Ne pas ajouter de dossier de version supplementaire au chemin GitHub.
 
-Le parcours prévu ne nécessite pas de connexion SSH depuis l'ordinateur : publier les fichiers sur GitHub depuis le navigateur, puis cloner le dépôt depuis le terminal web Hostinger en HTTPS. Le dépôt peut être privé ; l'accès au code GitHub est distinct de l'accès public à l'application.
-
-Première installation dans le terminal Hostinger, après remplacement de `COMPTE` par le propriétaire réel du dépôt :
+Apres le commit sur `main`, dans le terminal Hostinger :
 
 ```bash
-git clone https://github.com/COMPTE/eisl-signature.git /opt/eisl-signature-demo
-bash /opt/eisl-signature-demo/deploy/hostinger/demarrer-eisl.sh
+(
+  set -e
+  cd /opt/eisl-signature-demo
+  git pull --ff-only origin main
+  cd eisl-signature-github
+  docker compose -p eisl-signature-demo -f docker-compose.yml config --quiet
+  docker compose -p eisl-signature-demo -f docker-compose.yml up -d --build --no-deps --pull never --wait --wait-timeout 90 eisl-signature-web
+)
 ```
 
-Lancer la seconde commande seulement si le clonage a réussi. Le script est prévu pour la première installation : il refuse un projet/réseau EISL existant, vérifie le contexte Docker, construit l'image EISL, teste Nginx sans exposer de route temporaire, puis démarre le seul service EISL. Il compare les états des conteneurs existants et vérifie que la route HTTPS retourne le prototype avec HTTP 200.
+Cette procedure sert pour la premiere mise a jour comme pour les suivantes. Il n'y a pas de script de bascule entre deux applications. Une courte interruption du seul site EISL est possible pendant la recreation du conteneur. En cas d'echec, lire les journaux du service : aucun retour automatique n'est annonce avec cette procedure standard Compose.
 
-Pour un dépôt privé, GitHub peut demander un identifiant et un jeton d'accès lors du clonage HTTPS. Ne pas mettre ce jeton dans l'URL ou dans les fichiers du dépôt. L'application elle-même ne demande aucun mot de passe.
+```bash
+docker compose -p eisl-signature-demo -f docker-compose.yml ps
+docker compose -p eisl-signature-demo -f docker-compose.yml logs --tail=80 eisl-signature-web
+```
 
-## Existant préservé
+La premiere mise a jour cree le volume **eisl-signature_data** pour SQLite, les PDF et `secret.key`. Les anciens brouillons du navigateur ne sont pas importes automatiquement. Les mises a jour suivantes reutilisent ce volume : ne pas utiliser `down -v` ni un nettoyage Docker global.
 
-- Nouveau projet : `eisl-signature-demo` ; nouveau service : `eisl-signature-web`.
-- Nouveau bridge dédié : `eisl-signature-demo_proxy` ; aucun rattachement au réseau CEI.
-- Aucun port publié sur la VM, aucun volume partagé avec CEI, aucun socket Docker monté.
-- Traefik existant en réseau `host`, entrée `websecure`, certificat wildcard existant ; aucune modification ni relance de Traefik.
-- Limites d'exécution : mémoire de 128 Mio, 0,5 CPU, 64 processus, rotation des journaux.
+## Mode actuel sans Microsoft
 
-La construction Docker utilise aussi les ressources de la VM ; les limites du service concernent son exécution. La VM et le proxy restent communs à CEI et EISL.
+- `AUTH_MODE=pilot` : boutons de profils sans mot de passe ni controle d'identite. Les comptes, l'administration et les dossiers sont partages. **Documents fictifs uniquement.**
+- `GRAPH_ENABLED=0` : courriels et archivage Microsoft simules. Les liens signataires sont recuperables dans les dossiers pour tester les signatures et les PDF finaux.
+- Preparation PDF, modeles, signatures tapees/dessinees/importees, traces, suivi et exports sont conserves.
+- Limites du pilote : 30 dossiers, 250 Mio de fichiers et 20 Mio d'etat applicatif par defaut, reglables dans `.env` ; aucune suppression automatique.
 
-Voir le [guide Hostinger](deploy/hostinger/LISEZ-MOI.md) pour les vérifications, mises à jour et commandes ciblées.
+Aucun `.env` n'est necessaire pour commencer : les valeurs par defaut suffisent. Pour changer les reglages, copier `.env.example` en `.env` sur la VM, puis le proteger avec `chmod 600 .env`. Ne pas publier ce fichier. Le demarrage detecte le gateway Docker de confiance ; `FORWARDED_ALLOW_IPS` peut rester vide.
 
-## Validation
+## Microsoft 365 et sauvegardes
 
-Les scripts ont été vérifiés avec `bash -n` sur le poste de préparation. Docker n'y est pas installé : la construction et le test réel doivent être exécutés sur la VM. Après démarrage, vérifier l'affichage du prototype et l'import d'un PDF fictif dans le navigateur. PDF.js est chargé depuis jsDelivr et nécessite une connexion Internet.
+Le [guide Microsoft 365](docs/MICROSOFT_365.md) explique l'activation d'Entra puis de Graph, la conservation des dossiers et la revocation des anciens acces pilotes. Les integrations restent independantes : le SSO peut fonctionner avec les courriels simules. Les anciennes simulations ne sont pas expediees automatiquement a l'activation de Graph.
+
+Apres la premiere mise a jour, une sauvegarde coherente du seul service EISL peut etre lancee avec :
+
+```bash
+bash scripts/sauvegarder.sh
+```
+
+Elle interrompt brievement EISL et conserve les archives locales sous `/opt/eisl-signature-backups`. Ces archives contiennent la cle et les documents : les chiffrer avant toute copie hors serveur, et tester leur restauration dans un volume distinct. Sauvegarder egalement `.env` et conserver les revisions Git/images connues fonctionnelles avant les mises a jour.
+
+Cette application reste un pilote sans certification de signature numerique. Les gros PDF ne peuvent pas encore etre remis par Graph au-dela de 2,2 Mo de pieces jointes par courriel. Une recette Microsoft, confidentialite, sauvegarde/restauration et mobile reste requise avant usage client. La licence du moteur PyMuPDF doit etre validee pour l'usage de l'organisation.
+
+Voir [VALIDATION.md](VALIDATION.md) et [tests/README.md](tests/README.md).
